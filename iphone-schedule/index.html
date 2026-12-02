@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Расписание">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' fill='%230a84ff'/%3E%3Ctext x='90' y='122' font-size='96' text-anchor='middle'%3E%F0%9F%94%94%3C/text%3E%3C/svg%3E">
+<title>Моё расписание</title>
+<style>
+:root{--bg:#000;--card:#1c1c1e;--fg:#fff;--dim:#8e8e93;--blue:#0a84ff;--green:#30d158;--orange:#ff9f0a}
+@media(prefers-color-scheme:light){:root{--bg:#f2f2f7;--card:#fff;--fg:#000;--dim:#6c6c70}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px -apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) 16px calc(env(safe-area-inset-bottom) + 24px)}
+h1{font-size:30px;margin:18px 0 12px}
+.card{background:var(--card);border-radius:18px;padding:16px;margin-bottom:12px}
+.status{font-size:13px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em}
+.big{font-size:26px;font-weight:700;margin:4px 0}
+.timer{font-size:40px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--blue)}
+.bar{height:6px;border-radius:3px;background:rgba(128,128,128,.25);margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--blue);width:0}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button{flex:1;padding:10px 0;border:0;border-radius:12px;background:var(--card);color:var(--fg);font:600 15px inherit}
+.tabs button.on{background:var(--blue);color:#fff}
+.row{display:flex;align-items:center;padding:11px 0;border-bottom:.5px solid rgba(128,128,128,.3)}
+.row:last-child{border:0}
+.n{width:26px;color:var(--dim);font-weight:600}
+.t{flex:1}.t small{display:block;color:var(--dim);font-variant-numeric:tabular-nums}
+.row.now .t b{color:var(--green)}.row.brk{color:var(--orange);font-size:13px;padding:5px 0 5px 26px}
+.row.brk.now{font-weight:700}
+button.link{background:none;border:0;color:var(--blue);font:16px inherit;padding:8px 0}
+textarea{width:100%;min-height:150px;background:var(--bg);color:var(--fg);border:1px solid rgba(128,128,128,.4);border-radius:12px;padding:10px;font:16px inherit}
+</style>
+</head>
+<body>
+<h1>Моё расписание</h1>
+<div class="card" id="now"></div>
+<div class="tabs" id="tabs"></div>
+<div class="card" id="list"></div>
+<div class="card" id="edit" hidden>
+  <div class="status" id="editTitle"></div>
+  <p style="color:var(--dim);margin:6px 0">Один предмет на строку, по порядку уроков.</p>
+  <textarea id="ta"></textarea>
+  <button class="link" id="save">Сохранить</button> <button class="link" id="reset">Сбросить</button>
+</div>
+<button class="link" id="editBtn">Изменить уроки этого дня</button>
+<p class="status" style="text-transform:none">Урок 40 мин, перемена 5 мин. Начало в 08:00.</p>
+<script>
+const LESSON=40, BREAK=5, START=8*60, TZ='Asia/Tashkent';
+const DAYN=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
+const DEFAULT={
+ 1:['Час будущего','Физика','Биология','Геометрия','Литература','Алгебра'],
+ 2:['Англ. яз','Физ-ра','Биология','Узб. яз','Химия','Tarbiya'],
+ 3:['Геометрия','Литература','Информатика','Рус. яз','Ист. Узб.','География'],
+ 4:['Англ. яз','Химия','Узб. яз','Алгебра','Мир. история','Узб. яз'],
+ 5:['Техн.','Информатика','Черчение','Физика','География','Алгебра'],
+ 6:['Ист. Узб.','Физ-ра','Англ. яз','Гос. права','Рус. яз'],
+ 0:[]};
+let data;try{data=JSON.parse(localStorage.getItem('sched40'))}catch(e){}
+data=data||JSON.parse(JSON.stringify(DEFAULT));
+const save=()=>{try{localStorage.setItem('sched40',JSON.stringify(data))}catch(e){}};
+const $=id=>document.getElementById(id);
+const fmt=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+const start=i=>START+i*(LESSON+BREAK);
+function tashkent(){ // {dow, min(float)} в Ташкенте
+  const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:TZ,weekday:'short',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).formatToParts(new Date()).map(x=>[x.type,x.value]));
+  const dow={Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6}[p.weekday];
+  return{dow,min:(+p.hour%24)*60+ +p.minute+ +p.second/60};
+}
+let sel=tashkent().dow;
+const mmss=m=>{const s=Math.max(0,Math.ceil(m*60));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function renderNow(){
+  const{dow,min}=tashkent(),L=data[dow]||[];let h;
+  if(!L.length)h=`<div class="status">Сегодня</div><div class="big">Выходной</div>`;
+  else if(min<START)h=`<div class="status">До школы</div><div class="big">Начало в ${fmt(START)}</div><div class="timer">${mmss(START-min)}</div>`;
+  else{
+    const end=start(L.length-1)+LESSON;h='';
+    if(min>=end)h=`<div class="status">Сегодня</div><div class="big">Уроки закончились</div>`;
+    else for(let i=0;i<L.length;i++){
+      const s=start(i),e=s+LESSON;
+      if(min>=s&&min<e){h=`<div class="status">Урок ${i+1}</div><div class="big">${L[i]}</div><div class="timer">${mmss(e-min)}</div><div class="bar"><i style="width:${(min-s)/LESSON*100}%"></i></div>`+(L[i+1]?`<div class="status" style="margin-top:8px">Потом: ${L[i+1]}</div>`:`<div class="status" style="margin-top:8px">Последний урок! Домой в ${fmt(e)}</div>`);break}
+      if(min>=e&&min<e+BREAK){h=`<div class="status">Перемена</div><div class="big">Дальше: ${L[i+1]}</div><div class="timer">${mmss(e+BREAK-min)}</div><div class="bar"><i style="width:${(min-e)/BREAK*100}%;background:var(--orange)"></i></div>`;break}
+    }
+  }
+  $('now').innerHTML=h;
+  if(sel===dow)renderList();
+}
+function renderList(){
+  const{dow,min}=tashkent(),L=data[sel]||[];
+  $('list').innerHTML=L.length?L.map((s,i)=>{
+    const a=start(i),b=a+LESSON,live=sel===dow&&min>=a&&min<b,br=sel===dow&&min>=b&&min<b+BREAK;
+    return`<div class="row${live?' now':''}"><span class="n">${i+1}</span><span class="t"><b>${s}</b><small>${fmt(a)} – ${fmt(b)}</small></span></div>`+(i<L.length-1?`<div class="row brk${br?' now':''}">перемена ${BREAK} мин</div>`:'');
+  }).join(''):'<div class="big">В этот день уроков нет</div>';
+}
+function renderTabs(){
+  $('tabs').innerHTML=[1,2,3,4,5,6].map(d=>`<button data-d="${d}" class="${d===sel?'on':''}">${DAYN[d]}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{sel=+b.dataset.d;$('edit').hidden=true;renderTabs();renderList()});
+}
+$('editBtn').onclick=()=>{$('edit').hidden=false;$('editTitle').textContent=DAYN[sel];$('ta').value=(data[sel]||[]).join('\n')};
+$('save').onclick=()=>{data[sel]=$('ta').value.split('\n').map(s=>s.trim()).filter(Boolean);save();$('edit').hidden=true;renderList();renderNow()};
+$('reset').onclick=()=>{data[sel]=[...DEFAULT[sel]];save();$('edit').hidden=true;renderList();renderNow()};
+if(sel===0)sel=1;
+renderTabs();renderList();renderNow();setInterval(renderNow,1000);
+</script>
+</body>
+</html>
