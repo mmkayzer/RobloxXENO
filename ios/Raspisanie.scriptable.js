@@ -79,18 +79,42 @@ function parseGrades(html) {
   }
   return out;
 }
+function diagnose(html, href) {
+  const L = ["Страница: " + (href || "?"), "Длина HTML: " + html.length, "Есть блок состояния: " + (html.indexOf(MARK) >= 0)];
+  const a = html.indexOf(MARK);
+  if (a >= 0) {
+    const keys = [...new Set((html.slice(a, a + 3000000).match(/"user[A-Za-z]+":/g) || []))].slice(0, 20);
+    L.push("Ключи user*: " + (keys.join(" ") || "нет"));
+    const k = '"userMarks":', b = html.indexOf(k, a);
+    L.push("Есть userMarks: " + (b >= 0));
+    if (b >= 0) {
+      let root = null; try { root = jsonAt(html, b + k.length); } catch (e) { L.push("Ошибка JSON: " + e.message); }
+      if (root) {
+        L.push("Ключи userMarks: " + Object.keys(root).join(" "));
+        const kids = root.children || [];
+        L.push("children: " + kids.length);
+        kids.forEach((c, i) => L.push("ребёнок " + i + ": ключи " + Object.keys(c).join(" ") + "; marks: " + ((c.marks || []).length)));
+      }
+    }
+  } else {
+    const t = html.match(/<title>([^<]*)/i); L.push("Заголовок: " + (t ? t[1] : "?"));
+  }
+  return L.join("\n");
+}
 async function viaWebView(interactive) {
   const wv = new WebView();
   await wv.loadURL(URL_FEED);
   let html = await wv.getHTML();
   if (html.indexOf(MARK) < 0 && interactive) {
     await wv.present(true);               // войдите в eMaktab, затем закройте окно
-    await wv.loadURL(URL_FEED);
     html = await wv.getHTML();
+    if (html.indexOf(MARK) < 0) { await wv.loadURL(URL_FEED); html = await wv.getHTML(); }
   }
+  let href = "";
+  try { href = await wv.evaluateJavaScript("location.href", false); } catch (e) {}
   let cookie = "", ua = "";
   try { cookie = await wv.evaluateJavaScript("document.cookie", false); ua = await wv.evaluateJavaScript("navigator.userAgent", false); } catch (e) {}
-  return { html, cookie, ua };
+  return { html, cookie, ua, href };
 }
 async function viaRequest(db) { // фоновое обновление из виджета по сохранённым cookie
   if (!db.cookie) return null;
@@ -111,9 +135,13 @@ async function syncInApp() {
   const db = loadDb();
   const r = await viaWebView(true);
   const ok = applySync(db, r.html, r);
-  const a = new Alert(); a.title = ok ? "Готово" : "Не удалось";
-  a.message = ok ? "Оценок из eMaktab: " + db.site.length : "Страница с оценками не найдена. Войдите в eMaktab и закройте окно входа.";
-  a.addAction("OK"); await a.presentAlert();
+  const a = new Alert();
+  if (ok && db.site.length) { a.title = "Готово"; a.message = "Оценок из eMaktab: " + db.site.length; a.addAction("OK"); await a.presentAlert(); return; }
+  a.title = ok ? "Страница прочитана, оценок нет" : "Не удалось найти оценки";
+  const rep = diagnose(r.html, r.href);
+  a.message = rep;
+  a.addAction("Скопировать отчёт"); a.addCancelAction("Закрыть");
+  if ((await a.presentAlert()) === 0) { Pasteboard.copy(rep); }
 }
 
 async function menu() {
@@ -176,7 +204,7 @@ function build(db) {
   if (grades.length) { const a = head.addText("ср. " + avg(grades).toFixed(1)); a.font = Font.semiboldSystemFont(11); a.textColor = Color.blue(); }
   right.addSpacer(3);
   if (!grades.length) {
-    const e = right.addText("Нет оценок. Откройте скрипт в Scriptable и выберите «Войти и обновить из eMaktab».");
+    const e = right.addText(db.t ? "В eMaktab оценок пока нет." : "Нет оценок. Откройте скрипт в Scriptable и выберите «Войти и обновить из eMaktab».");
     e.font = Font.systemFont(11); e.textOpacity = 0.6;
   } else {
     grades.slice(-4).reverse().forEach(x => {
