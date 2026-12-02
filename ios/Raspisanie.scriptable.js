@@ -8,6 +8,12 @@ const DAYS = {1:["Час будущего","Физика","Биология","Г
 6:["Ист. Узб.","Физ-ра","Англ. яз","Гос. права","Рус. яз"]};
 const START = 480, LESSON = 40, BREAK = 5, TASHKENT = 5 * 60;
 
+// Просим iOS обновить виджет сразу после смены урока, но не реже чем раз в maxMin минут.
+// (iOS сама решает, когда обновлять, поэтому запас нужен: гарантий по времени нет.)
+function refreshAt(st, maxMin) {
+  return new Date(Math.min(st.next.getTime() + 1000, Date.now() + maxMin * 60000));
+}
+
 // ---------- расписание ----------
 function wall(d) { return new Date(d.getTime() + TASHKENT * 60000); }
 function fromWall(day, min) {
@@ -180,7 +186,7 @@ function build(db) {
   const w = new ListWidget();
   w.backgroundColor = Color.dynamic(new Color("#f2f2f7"), new Color("#000000"));
   w.setPadding(12, 14, 12, 14);
-  w.refreshAfterDate = st.next;
+  w.refreshAfterDate = refreshAt(st, 5);
   const row = w.addStack(); row.layoutHorizontally();
 
   const left = row.addStack(); left.layoutVertically(); left.size = new Size(145, 0);
@@ -230,7 +236,7 @@ function lockLine(st) { // «Урок 3 · Химия · 12 мин»
 function buildLock(family) {
   const st = state(new Date());
   const w = new ListWidget();
-  w.refreshAfterDate = new Date(Math.min(st.next.getTime(), Date.now() + 60000)); // раз в минуту, если iOS разрешит
+  w.refreshAfterDate = refreshAt(st, 1);
   if (family === "accessoryInline") {
     w.addText(lockLine(st));
   } else if (family === "accessoryCircular") {
