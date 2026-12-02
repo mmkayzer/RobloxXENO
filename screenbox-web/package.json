@@ -1,0 +1,18 @@
+{
+  "name": "screenbox-web",
+  "private": true,
+  "version": "1.0.0",
+  "description": "ScreenBox for iPhone as an installable offline web app (PWA)",
+  "scripts": {
+    "vendor": "node scripts/vendor.mjs",
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "tesseract.js": "7.0.0",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/rus": "1.0.0",
+    "typescript": "~6.0.3"
+  }
+}
