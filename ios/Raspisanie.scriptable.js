@@ -221,11 +221,38 @@ function build(db) {
   return w;
 }
 
+// ---------- экран блокировки ----------
+const minLeft = st => st.end ? Math.max(1, Math.ceil((st.end - new Date()) / 60000)) : 0;
+function lockLine(st) { // «Урок 3 · Химия · 12 мин»
+  if (!st.main) return st.title;
+  return st.title + " · " + st.main + (st.end ? " · " + minLeft(st) + " мин" : "");
+}
+function buildLock(family) {
+  const st = state(new Date());
+  const w = new ListWidget();
+  w.refreshAfterDate = new Date(Math.min(st.next.getTime(), Date.now() + 60000)); // раз в минуту, если iOS разрешит
+  if (family === "accessoryInline") {
+    w.addText(lockLine(st));
+  } else if (family === "accessoryCircular") {
+    const n = (st.title.match(/\d+/) || [""])[0];
+    const a = w.addText(n || (st.brk ? "☕" : "–")); a.font = Font.boldSystemFont(20); a.centerAlignText();
+    if (st.end) { const d = w.addDate(st.end); d.applyTimerStyle(); d.font = Font.systemFont(11); d.centerAlignText(); }
+  } else { // accessoryRectangular
+    const a = w.addText(st.title); a.font = Font.semiboldSystemFont(11);
+    if (st.main) { const m = w.addText(st.main); m.font = Font.boldSystemFont(14); m.lineLimit = 1; m.minimumScaleFactor = 0.7; }
+    if (st.end) { const d = w.addDate(st.end); d.applyTimerStyle(); d.font = Font.boldMonospacedSystemFont(16); }
+    if (st.sub) { const x = w.addText(st.sub); x.font = Font.systemFont(10); x.lineLimit = 1; }
+  }
+  return w;
+}
+
 if (config.runsInWidget) {
   const db = loadDb();
-  if (db.cookie && Date.now() - db.t > 30 * 60 * 1000) {
+  if ((config.widgetFamily || "").indexOf("accessory") !== 0 && db.cookie && Date.now() - db.t > 30 * 60 * 1000) {
     try { const html = await viaRequest(db); if (html) applySync(db, html); } catch (e) {}
   }
-  Script.setWidget(build(loadDb()));
+  const fam = config.widgetFamily || "";
+  if (fam.indexOf("accessory") === 0) Script.setWidget(buildLock(fam));
+  else Script.setWidget(build(loadDb()));
 } else { await menu(); await build(loadDb()).presentMedium(); }
 Script.complete();
