@@ -1,0 +1,37 @@
+{
+  "expo": {
+    "name": "ScreenBox",
+    "slug": "screenbox",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.example.screenbox",
+      "deploymentTarget": "16.4",
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "ScreenBox читает ваши скриншоты, чтобы распознать текст и разложить их по категориям. Фото остаются на устройстве.",
+        "NSPhotoLibraryAddUsageDescription": "ScreenBox не сохраняет фото в галерею."
+      }
+    },
+    "scheme": "screenbox",
+    "newArchEnabled": true,
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "ScreenBox читает ваши скриншоты, чтобы распознать текст и разложить их по категориям. Фото остаются на устройстве.",
+          "savePhotosPermission": false,
+          "isAccessMediaLocationEnabled": false
+        }
+      ],
+      "expo-dev-client"
+    ],
+    "platforms": [
+      "ios"
+    ]
+  }
+}
